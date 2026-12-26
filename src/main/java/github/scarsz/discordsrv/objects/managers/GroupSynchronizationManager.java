@@ -22,6 +22,7 @@ package github.scarsz.discordsrv.objects.managers;
 
 import github.scarsz.discordsrv.Debug;
 import github.scarsz.discordsrv.DiscordSRV;
+import github.scarsz.discordsrv.hooks.permissions.LuckPermsHook;
 import github.scarsz.discordsrv.objects.ExpiringDualHashBidiMap;
 import github.scarsz.discordsrv.util.*;
 import net.dv8tion.jda.api.entities.*;
@@ -286,6 +287,18 @@ public class GroupSynchronizationManager extends ListenerAdapter implements List
             }
 
             boolean hasRole = member != null && member.getRoles().contains(role);
+
+            // groups granted through Discord contexts (e.g. boosting) aren't visible while the player is offline
+            if (hasRole && !hasGroup && !primaryGroupOnly && !groupsDeniedByPermission.contains(groupName)
+                    && PluginUtil.pluginHookIsEnabled("LuckPerms")) {
+                try {
+                    hasGroup = LuckPermsHook.isInGroupWithDiscordContexts(player.getUniqueId(), member, groupName);
+                } catch (Throwable t) {
+                    vaultError("Could not check the player's groups with Discord contexts", t);
+                    continue;
+                }
+            }
+
             boolean roleIsManaged = role.isManaged();
             // Managed roles cannot be given or taken, so it will be Discord -> Minecraft only
             if (roleIsManaged && minecraftIsStrictlyAuthoritative) {

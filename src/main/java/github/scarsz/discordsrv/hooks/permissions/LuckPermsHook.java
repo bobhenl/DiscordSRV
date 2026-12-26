@@ -163,6 +163,36 @@ public class LuckPermsHook implements PluginHook, net.luckperms.api.context.Cont
 
     }
 
+    /**
+     * Whether the player is in the group once the contexts from their Discord member are taken into account.
+     * Those contexts are only calculated for online players, without them a group granted by e.g. boosting looks missing.
+     * May load the user from storage, don't use on the server thread.
+     */
+    public static boolean isInGroupWithDiscordContexts(UUID uuid, Member member, String groupName) {
+        if (DiscordSRV.config().getStringList("DisabledPluginHooks").contains("LuckPerms-Contexts")) return false;
+
+        net.luckperms.api.LuckPerms luckPerms = Bukkit.getServicesManager().load(net.luckperms.api.LuckPerms.class);
+        if (luckPerms == null) return false;
+
+        net.luckperms.api.context.ImmutableContextSet.Builder contexts = net.luckperms.api.context.ImmutableContextSet.builder();
+        contexts.addAll(luckPerms.getContextManager().getStaticContext());
+        contexts.add(CONTEXT_LINKED, "true");
+        contexts.add(CONTEXT_SERVER_ID, member.getGuild().getId());
+        if (member.getGuild().equals(DiscordSRV.getPlugin().getMainGuild())) {
+            contexts.add(CONTEXT_BOOSTING, Boolean.toString(member.getTimeBoosted() != null));
+            for (Role role : member.getRoles()) {
+                if (StringUtils.isBlank(role.getName())) continue;
+                contexts.add(CONTEXT_ROLE, role.getName());
+                contexts.add(CONTEXT_ROLE_ID, role.getId());
+            }
+        }
+
+        net.luckperms.api.model.user.User user = luckPerms.getUserManager().getUser(uuid);
+        if (user == null) user = luckPerms.getUserManager().loadUser(uuid).join();
+        return user.getInheritedGroups(net.luckperms.api.query.QueryOptions.contextual(contexts.build())).stream()
+                .anyMatch(group -> group.getName().equalsIgnoreCase(groupName));
+    }
+
     @Override
     public net.luckperms.api.context.ContextSet estimatePotentialContexts() {
         net.luckperms.api.context.ImmutableContextSet.Builder builder = net.luckperms.api.context.ImmutableContextSet.builder();
